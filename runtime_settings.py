@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import logging
 import os
 from pathlib import Path
 
@@ -13,6 +14,21 @@ PATH_DEFAULTS = {
     "DATAMIND_ENGINE_DIR": "../ontology-engine",
     "DATAMIND_OUTPUTS_DIR": "../outputs",
 }
+
+
+def int_env(name, default, minimum=1, maximum=None):
+    """读取整数环境变量；缺失时用默认值，无效时告警但不记录原值。"""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = None
+    if value is not None and value >= minimum and (maximum is None or value <= maximum):
+        return value
+    logging.getLogger(__name__).warning("%s 不是有效的整数配置，使用默认值 %s", name, default)
+    return default
 
 
 def configured_path(key, env=None, root=ROOT):
