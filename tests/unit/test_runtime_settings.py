@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from runtime_settings import PATH_DEFAULTS, ROOT, configured_path, listen_port, service_url
+from runtime_settings import PATH_DEFAULTS, ROOT, configured_path, int_env, listen_port, service_url
 from scripts import service
 
 
@@ -63,3 +63,32 @@ def test_host_helpers():
     assert [bracket_host(h) for h in ("::1", "[::1]", "127.0.0.1", " h ", None)] == ["[::1]", "[::1]", "127.0.0.1", "h", ""]
     assert all(is_loopback_host(h) for h in ("127.0.0.1", "127.0.0.2", "::1", "[::1]", "LOCALHOST", " localhost "))
     assert not any(is_loopback_host(h) for h in ("0.0.0.0", "::", "10.0.0.8", "example.test", "", None))
+
+
+@pytest.mark.parametrize("name,default,minimum,maximum", [
+    ("DATAMIND_EXEMPLAR_K", 5, 0, None),
+    ("DATAMIND_SPARQL_CONCURRENCY", 3, 1, None),
+    ("DATAMIND_DOC_BUDGET", 16000, 0, None),
+    ("DATAMIND_PIN_RETRIES", 3, 1, None),
+    ("DATAMIND_ATH_PORT", 8093, 1, 65535),
+])
+@pytest.mark.parametrize("raw", ["abc", "", "-1"])
+def test_int_env_warns_and_falls_back_for_invalid_values(monkeypatch, caplog, name, default, minimum, maximum, raw):
+    monkeypatch.setenv(name, raw)
+    assert int_env(name, default, minimum, maximum) == default
+    assert len(caplog.records) == 1
+    assert name in caplog.text
+
+
+def test_int_env_accepts_defaults_and_bounds(monkeypatch, caplog):
+    key = "DATAMIND_ATH_PORT"
+    monkeypatch.delenv(key, raising=False)
+    assert int_env(key, 8093, maximum=65535) == 8093
+    monkeypatch.setenv(key, "65535")
+    assert int_env(key, 8093, maximum=65535) == 65535
+    monkeypatch.setenv("DATAMIND_DOC_BUDGET", "0")
+    assert int_env("DATAMIND_DOC_BUDGET", 16000, minimum=0) == 0
+    assert not caplog.records
+    monkeypatch.setenv(key, "65536")
+    assert int_env(key, 8093, maximum=65535) == 8093
+    assert len(caplog.records) == 1
